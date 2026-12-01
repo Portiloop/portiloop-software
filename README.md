@@ -67,7 +67,12 @@ If some issues arise, make sure your PC is connected to the same network as the 
 - Run `make` and follow the instructions when prompted. Reboot when complete.
 - :information_source: `make` usually fails just before the last step (when attempting to play a test sound). Whenever it does, just call `make` again.
 - :information_source: The first time you reboot after completing `make`, the device may fail to shutdown. In that situation, just wait for a few seconds after pressing the power button and unplug the power cable.
-- :information_source: The capture process runs with a real-time priority, so that the rest of the system does not delay the readings of the `ADS1299`. `make` allows it in the Jupyter and Simple GUI services (`LimitRTPRIO`) and in login shells (`/etc/security/limits.d/portiloop.conf`). On a Portiloop installed before, update these files with:
+
+That's it! Your Jupyter server should now be up and running, listening on IP address `192.168.4.1` and port `8080`, and automatically starting whenever the system boots up. You can now access it by typing `192.168.4.1:8080` in your browser. This should lead you to a login page where you'll be prompted for your password. If any issue arises, try with a different web browser.
+Similarly, the `Simple UI` can be accessed by typing `192.168.4.1:8081` in your browser. 
+
+#### Updating from older versions:
+
   ```
   cd ~/portiloop-software/portiloop/setup_files
   sudo cp miniforge_jupyter.service /etc/systemd/system/jupyter.service
@@ -75,10 +80,6 @@ If some issues arise, make sure your PC is connected to the same network as the 
   sudo cp limits.conf /etc/security/limits.d/portiloop.conf
   sudo systemctl daemon-reload && sudo systemctl restart jupyter.service simplegui.service
   ```
-  Otherwise, the capture process runs with a normal priority (see the log of the recording).
-
-That's it! Your Jupyter server should now be up and running, listening on IP address `192.168.4.1` and port `8080`, and automatically starting whenever the system boots up. You can now access it by typing `192.168.4.1:8080` in your browser. This should lead you to a login page where you'll be prompted for your password. If any issue arises, try with a different web browser.
-Similarly, the `Simple UI` can be accessed by typing `192.168.4.1:8081` in your browser. 
 
 ## Usage:
 
@@ -248,7 +249,60 @@ PIPELINES["Your_Pipeline_Name"] = { # This name will appear in the Portiloop GUI
     "config_modifiers": {}
 },
 ```
-You can then feed this dictionary as argument to the Portiloop GUIs.
+You can then feed this dictionary as argument to the Portiloop GUIs. For instance:
+```python
+# Define a custom pipeline:
+
+from portiloop.src.core.processing import Processor
+from portiloop.src.core.detection import Detector
+from portiloop.src.core.stimulation import Stimulator
+
+
+class MyProcessor(Processor):
+    def __init__(self, config_dict, lsl_streamer=None, csv_recorder=None):
+        super().__init__(config_dict, lsl_streamer, csv_recorder)
+
+    def filter(self, value):
+        return value
+
+
+class MyDetector(Detector):
+    def __init__(self, config_dict, lsl_streamer=None, csv_recorder=None):
+        super().__init__(config_dict, lsl_streamer, csv_recorder)
+
+    def detect(self, datapoints):
+        return None
+
+
+class MyStimulator(Stimulator):
+    def __init__(self, config_dict, lsl_streamer=None, csv_recorder=None):
+        super().__init__(config_dict, lsl_streamer, csv_recorder)
+
+    def stimulate(self, detection_signal):
+        pass
+
+    def test_stimulus(self):
+        pass
+
+
+if __name__ == "__main__":
+
+    # Launch the user-side Portiloop GUI with this custom pipeline:
+
+    from portiloop.src.simple_gui.simple_gui import SimpleUI
+    from portiloop.src.custom.custom_pipelines import PIPELINES
+
+    PIPELINES["My pipeline name"] = {
+        "processor": MyProcessor,
+        "detector": MyDetector,
+        "stimulator": MyStimulator,
+        "config_modifiers": {}
+    },
+
+    gui = SimpleUI(pipelines=PIPELINES)
+    gui.run(port=8082)
+```
+_Note: ports `8080` and `8081` are used by the default GUIs that were set up when you executed `make`. To disable these default GUIs and free the corresponding ports, disable the corresponding systemctl services._
 
 ## Contribute:
 
