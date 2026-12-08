@@ -4,6 +4,10 @@ This software works with the [Coral implementation](https://github.com/Portiloop
 
 It enables controlling the `Portiloop` from a Graphical User Interface (GUI).
 
+## Tutorials
+
+Step-by-step, interactive tutorials on running a closed-loop auditory stimulation night with the Portiloop V2.3 (equipment, electrodes, the Control Center, the night, the recording files) and on processing the recordings (with a real night as the example dataset) are in [`docs/`](docs/README.md) and published at <https://portiloop.github.io/portiloop-software/>. The analysis code they use is in [`examples/processing`](examples/processing/README.md).
+
 ## Quick links
 - [Installation on the Portiloop](#installation-portiloop-v3)
 - [GUI usage](#usage)
@@ -63,7 +67,12 @@ If some issues arise, make sure your PC is connected to the same network as the 
 - Run `make` and follow the instructions when prompted. Reboot when complete.
 - :information_source: `make` usually fails just before the last step (when attempting to play a test sound). Whenever it does, just call `make` again.
 - :information_source: The first time you reboot after completing `make`, the device may fail to shutdown. In that situation, just wait for a few seconds after pressing the power button and unplug the power cable.
-- :information_source: The capture process runs with a real-time priority, so that the rest of the system does not delay the readings of the `ADS1299`. `make` allows it in the Jupyter and Simple GUI services (`LimitRTPRIO`) and in login shells (`/etc/security/limits.d/portiloop.conf`). On a Portiloop installed before, update these files with:
+
+That's it! Your Jupyter server should now be up and running, listening on IP address `192.168.4.1` and port `8080`, and automatically starting whenever the system boots up. You can now access it by typing `192.168.4.1:8080` in your browser. This should lead you to a login page where you'll be prompted for your password. If any issue arises, try with a different web browser.
+Similarly, the `Simple UI` can be accessed by typing `192.168.4.1:8081` in your browser. 
+
+#### Updating from older versions:
+
   ```
   cd ~/portiloop-software/portiloop/setup_files
   sudo cp miniforge_jupyter.service /etc/systemd/system/jupyter.service
@@ -71,10 +80,6 @@ If some issues arise, make sure your PC is connected to the same network as the 
   sudo cp limits.conf /etc/security/limits.d/portiloop.conf
   sudo systemctl daemon-reload && sudo systemctl restart jupyter.service simplegui.service
   ```
-  Otherwise, the capture process runs with a normal priority (see the log of the recording).
-
-That's it! Your Jupyter server should now be up and running, listening on IP address `192.168.4.1` and port `8080`, and automatically starting whenever the system boots up. You can now access it by typing `192.168.4.1:8080` in your browser. This should lead you to a login page where you'll be prompted for your password. If any issue arises, try with a different web browser.
-Similarly, the `Simple UI` can be accessed by typing `192.168.4.1:8081` in your browser. 
 
 ## Usage:
 
@@ -109,7 +114,7 @@ In case you inadvertently fill up your `Portiloop` internal memory, it will refu
 
 When recording signal, the structure of the output CSV file depends on the number of channels of your Portiloop, on whether detection / stimulation is enabled, and on your specific Detector / Stimulator.
 
-:information_source: _the `stimulation_on` column is `1` when the UI stimulation switch is active and `0` otherwise, while the `stimulation` column contains the stimulus that has been sent if the stimulation switch was active or that would have been sent if the switch were active._
+:information_source: _the `stimulation_on` column is `1` while detection is running and `0` while it is paused (during the "Stimulation starts after" delay, and while the detection electrode, the reference or the bias is off), in both conditions; the `stimulation` column contains the stimulus that has been sent (Cond B) or that would have been sent (Cond A, sham)._
 
 The CSV file comes with JSON files of the same name:
 - `_metadata.json`: the settings of the recording. With the Simple GUI, `impedances_kohm` and `impedance_check_time` contain the last impedance check of the `Check` tab (`"?"` if no check was performed, `"<1"` for an electrode below 1 kΩ, which is within the accuracy of the measurement). The electrodes that were `"OFF"` at that check (except the detection channel) are `"disabled"` in `channel_states`: their channel is powered down and records `0`.
@@ -254,7 +259,60 @@ PIPELINES["Your_Pipeline_Name"] = { # This name will appear in the Portiloop GUI
     "config_modifiers": {}
 },
 ```
-You can then feed this dictionary as argument to the Portiloop GUIs.
+You can then feed this dictionary as argument to the Portiloop GUIs. For instance:
+```python
+# Define a custom pipeline:
+
+from portiloop.src.core.processing import Processor
+from portiloop.src.core.detection import Detector
+from portiloop.src.core.stimulation import Stimulator
+
+
+class MyProcessor(Processor):
+    def __init__(self, config_dict, lsl_streamer=None, csv_recorder=None):
+        super().__init__(config_dict, lsl_streamer, csv_recorder)
+
+    def filter(self, value):
+        return value
+
+
+class MyDetector(Detector):
+    def __init__(self, config_dict, lsl_streamer=None, csv_recorder=None):
+        super().__init__(config_dict, lsl_streamer, csv_recorder)
+
+    def detect(self, datapoints):
+        return None
+
+
+class MyStimulator(Stimulator):
+    def __init__(self, config_dict, lsl_streamer=None, csv_recorder=None):
+        super().__init__(config_dict, lsl_streamer, csv_recorder)
+
+    def stimulate(self, detection_signal):
+        pass
+
+    def test_stimulus(self):
+        pass
+
+
+if __name__ == "__main__":
+
+    # Launch the user-side Portiloop GUI with this custom pipeline:
+
+    from portiloop.src.simple_gui.simple_gui import SimpleUI
+    from portiloop.src.custom.custom_pipelines import PIPELINES
+
+    PIPELINES["My pipeline name"] = {
+        "processor": MyProcessor,
+        "detector": MyDetector,
+        "stimulator": MyStimulator,
+        "config_modifiers": {}
+    },
+
+    gui = SimpleUI(pipelines=PIPELINES)
+    gui.run(port=8082)
+```
+_Note: ports `8080` and `8081` are used by the default GUIs that were set up when you executed `make`. To disable these default GUIs and free the corresponding ports, disable the corresponding systemctl services._
 
 ## Contribute:
 
@@ -263,3 +321,6 @@ Abide only to these interfaces and do not make additional assumptions, otherwise
 
 :warning: Non-core internal developers should not modify the `portiloop.core` package, nor the `jupyter_gui` and `simple_gui` packages.
 If you feel you need to do any of these things, please ask for assistance, as you are probably doing something wrong.
+## License
+
+This project is released under the [MIT License](LICENSE).

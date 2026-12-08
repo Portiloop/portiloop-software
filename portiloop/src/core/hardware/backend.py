@@ -1,8 +1,16 @@
 import logging
+import os
+import struct
+from time import sleep
 from periphery import GPIO
 from spidev import SpiDev
 
 logger = logging.getLogger(__name__)
+
+# struct gpioevent_data of the GPIO character device (v1 API, used by python-periphery on Mendel):
+# __u64 timestamp, __u32 id, padded to 16 bytes
+_DRDY_EVENT = struct.Struct("=QI4x")
+_DRDY_QUEUE = 16  # events kept by the kernel for a line, older ones are dropped (drivers/gpio/gpiolib.c)
 
 
 WAKEUP = 0x02
@@ -99,11 +107,17 @@ class Backend:
     # def powerdown(self):
     #     self.pwdn.write(False)
 
-    # def reset(self):
-    #     self.nrst.write(False)
-    #     sleep(0.01)
-    #     self.nrst.write(True)
-    #     sleep(0.1)
+    def reset(self):
+        """
+        Resets the ADS1299 with the RESET command: all the registers return to their default values.
+
+        The datasheet requires a reset after power-up (SBAS499C, 11.1 Power-Up Sequencing), and the RESET pin
+        is not driven by the Coral on v2 (pulled up on the PCB). Only call it before configuring the ADS: it
+        would break the recording of another process using it.
+        """
+        self.dev.xfer([RESET])
+        sleep(0.001)  # 18 tCLK (9 us) to execute the command, without sending any other command
+        self.stop_continuous()  # the device wakes up in RDATAC mode
 
     def read_regs(self, start, len):
         values = self.dev.xfer([RREG | (start & 0x1F), (len - 1) & 0x1F] + [0x00] * len)
@@ -139,12 +153,9 @@ class Backend:
             (Reading, int): the latest conversion, and the number of conversions missed since the previous call
                 (DRDY events still pending when the caller is late: RDATA only returns the latest conversion)
         """
-        self.drdy.poll(timeout=None)  # poll the falling edge event
-        self.drdy.read_event()  # consume the event
-        missed = 0
-        while self.drdy.poll(0):
-            self.drdy.read_event()
-            missed += 1
+        # blocks until a DRDY falling edge is queued, then returns all the queued events at once
+        events = os.read(self.drdy._line_fd, _DRDY_EVENT.size * _DRDY_QUEUE)
+        missed = len(events) // _DRDY_EVENT.size - 1
         return self.read(), missed  # read SPI with RDATA
 
     def start_conversion(self):
@@ -156,6 +167,7 @@ class Backend:
         self.dev.xfer([STOP])
 
     def close(self):
+        self.drdy.close()
         if self.start_gpio is not None:
             self.start_gpio.close()
         self.dev.close()

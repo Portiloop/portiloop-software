@@ -34,7 +34,12 @@ step_pre2.temp: step_pre1.temp
 step_pre3.temp: step_pre2.temp
 	echo "--- PORTILOOP V3 PRE-INSTALLATION STEP ---"
 
-	cd ~/portiloop-software/portiloop/setup_files && sudo cp security.list /etc/apt/sources.list.d/security.list
+	cd ~/portiloop-software/portiloop/setup_files && sudo cp security.list /etc/apt/sources.list.d/security.list 
+	echo "Patching outdated apt references..."
+	sudo sed -i '/^deb-src.*coral-edgetpu-stable/s/^/# /' /etc/apt/sources.list.d/*.list
+	sudo sed -i '/^deb.*coral-edgetpu-stable/s/^/# /' /etc/apt/sources.list.d/*.list
+	sudo sed -i '/^deb.*mendel-linux.org/s/^/# /' /etc/apt/sources.list.d/*.list
+	echo "deb http://archive.debian.org/debian buster main" | sudo tee /etc/apt/sources.list.d/buster-archive.list
 	gpg --keyserver keyserver.ubuntu.com --recv-keys B53DC80D13EDEF05
 	gpg --export --armor B53DC80D13EDEF05 | sudo apt-key add -
 	gpg --keyserver keyserver.ubuntu.com --recv-keys C0BA5CE6DC6315A3
