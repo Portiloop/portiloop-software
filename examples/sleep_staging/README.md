@@ -37,6 +37,8 @@ for the hardware.
   `_metadata.json` and `_leadoff.json` if present. The date and time in the name are in UTC.
 - PSG: the EDF file, with Fpz and Cz channels (or Fpz - Cz), and the expert scoring exported by RemLogic
   (`...Events.txt`, 30-s epochs).
+- The panel suggests the PSG whose file or folder name has the same participant as the Portiloop recording (`P01` in
+  `P01_2026-10-20_02-15-03.csv` and `P01_PSG`) and that starts within 6 h of it. Otherwise choose the PSG yourself.
 
 Staging uses Fpz - Cz only. Which `raw_ch` column holds Fpz and Cz depends on the montage: `raw_ch8` and `raw_ch6`
 in the CLAS protocol (from 2026-10-15), `raw_ch1` and `raw_ch2` before. The panel chooses from the date in the file

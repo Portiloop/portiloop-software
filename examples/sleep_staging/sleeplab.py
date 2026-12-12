@@ -91,6 +91,15 @@ def recording_name(path):
     return Path(path).name.split(".csv")[0] if ".csv" in Path(path).name else Path(path).stem
 
 
+def same_participant(name, psg_path):
+    """Whether the PSG's file or folder name has the participant of the Portiloop recording (P01 of P01_SHAM_<date>).
+    Several participants can be recorded the same night, so the time alone does not tell whose PSG it is."""
+    before_date = re.split(r"_?\d{4}-\d{2}-\d{2}_", name)[0]
+    participant = (re.match(r"\D*\d+", before_date) or [before_date])[0]
+    pattern = rf"(?<![A-Za-z0-9]){re.escape(participant)}(?!\d)"
+    return bool(participant) and any(re.search(pattern, n, re.I) for n in (psg_path.name, psg_path.parent.name))
+
+
 def portiloop_start(name, local):
     """Local start (naive) from the file name, which the Portiloop writes in UTC; and the UTC time; or (None, None)."""
     m = re.search(r"(\d{4}-\d{2}-\d{2})_(\d{2}-\d{2}-\d{2})", name)
@@ -1288,15 +1297,18 @@ def app(data_folder="data", results_folder="results"):
         else:
             scoring.value = ""
 
-    def on_portiloop(change):  # suggest the PSG that starts closest (within 6 h) to the Portiloop recording
+    def on_portiloop(change):  # suggest this participant's PSG, if it starts within 6 h of the Portiloop recording
         path = change["new"]  # on every change, so that the PSG of the night run before is not kept
         if not path:
             return
-        start, _ = portiloop_start(recording_name(path), tz.gettz(time_zone.value))
-        best_ = None if start is None else min(
-            ((abs((edf_header(p)["start"] - start).total_seconds()), p) for _, p in psg.options if p),
-            default=None, key=lambda c: c[0])
-        psg.value = best_[1] if best_ and best_[0] < 6 * 3600 else ""
+        name = recording_name(path)
+        start, _ = portiloop_start(name, tz.gettz(time_zone.value))
+        psg.value = "" if start is None else min(
+            ((gap, p) for _, p in psg.options if p and same_participant(name, p)
+             and (gap := abs((edf_header(p)["start"] - start).total_seconds())) < 6 * 3600),
+            default=(0, ""), key=lambda c: c[0])[1]
+        status.value = "" if psg.value else (f"No PSG found for <code>{name}</code> (same participant in the name, "
+                                             "same night). If there is one, choose it under PSG (EDF).")
 
     def on_run(_):
         run.disabled = True
