@@ -1,0 +1,9 @@
+numpy
+scipy
+pandas
+matplotlib
+python-dateutil
+ipywidgets
+tensorflow       # runs the TinySleepNet model (TensorFlow Lite)
+portilooplot     # imported by the Portiloop package
+jupyterlab

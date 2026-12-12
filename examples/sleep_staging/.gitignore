@@ -1,0 +1,6 @@
+# Data and results of the notebooks
+data/
+results/
+aligned_epochs.csv
+model_input.npy
+model_input_epochs.csv
